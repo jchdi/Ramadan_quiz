@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ar">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>TAXI DRIVER</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#91b9d3;font-family:system-ui,Arial;touch-action:none;color:#fff}canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none}.glass{background:#101923d9;border:1px solid #ffffff30;border-radius:13px;padding:9px 12px;backdrop-filter:blur(5px);text-shadow:0 1px 2px #000}
+#top{position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+#logo{font-weight:950;letter-spacing:2px;font-size:16px}#money{font-weight:900;color:#ffd45c;font-size:17px}
+#task{position:absolute;top:72px;left:50%;transform:translateX(-50%);width:min(92%,360px);text-align:center;font-size:13px}
+#timer{font-size:24px;font-weight:950;color:#ffdb5c}#map{position:absolute;top:12px;right:12px;width:112px;height:112px;border-radius:50%;border:2px solid #ffffff9c;background:#17242cdd;overflow:hidden}
+#map canvas{width:100%;height:100%}
+#speedbox{position:absolute;bottom:18px;left:12px;min-width:94px}#speed{font-size:27px;font-weight:950;line-height:1}#controls{position:absolute;bottom:15px;right:12px;display:flex;gap:8px;align-items:end;pointer-events:auto}
+.pad{width:60px;height:60px;border-radius:50%;border:1px solid #ffffff8c;background:#172532d9;color:white;font-size:25px;font-weight:bold;display:grid;place-items:center;user-select:none;touch-action:none}
+.pad:active{background:#e4b438;color:#101820}.pedal{width:62px;height:76px;border-radius:17px;font-size:12px;background:#204d40e8}
+#msg{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);width:min(88%,330px);text-align:center;display:none;background:#172735f2;border:1px solid #ffffff55;border-radius:18px;padding:18px}
+#overlay{position:fixed;inset:0;z-index:5;background:#07111de8;display:flex;align-items:center;justify-content:center;padding:20px}
+#card{width:min(100%,420px);background:#172735;border:1px solid #ffffff35;border-radius:22px;padding:23px;text-align:center}
+h1{margin:0 0 8px;letter-spacing:2px;font-size:29px}p{color:#d7e1e9;line-height:1.6;font-size:14px}
+button.action{border:0;border-radius:12px;padding:13px 24px;background:#f3c344;color:#18202a;font-size:16px;font-weight:900}
+#toast{position:fixed;left:50%;top:45%;transform:translate(-50%,-50%);z-index:4;display:none;background:#101923ee;padding:16px 22px;border-radius:16px;text-align:center;border:1px solid #ffffff55;min-width:230px}
+#toast b{font-size:25px;color:#ffd45c}
+@media(max-width:420px){#map{width:94px;height:94px}#task{top:116px}#controls{gap:6px}.pad{width:53px;height:53px}.pedal{height:70px;width:56px}}
+</style></head><body>
+<div id="hud">
+ <div id="top"><div class="glass"><div id="logo">TAXI DRIVER</div><small>OPEN CITY • 20 × 20 KM</small></div><div class="glass" id="money">0 $</div></div>
+ <div id="map"><canvas id="mapCanvas" width="220" height="220"></canvas></div>
+ <div class="glass" id="task">استعد لاستقبال أول زبون</div>
+ <div class="glass" id="speedbox"><div id="speed">0</div><small>KM/H</small></div>
+ <div id="controls"><div class="pad" id="left">‹</div><div class="pad" id="right">›</div><div class="pad pedal" id="brake">فرامل</div><div class="pad pedal" id="gas">بنزين</div></div>
+ <div id="msg"></div>
+</div>
+<div id="toast"></div>
+<div id="overlay"><div id="card"><h1>TAXI DRIVER</h1>
+<p>قد سيارة التاكسي في مدينة مفتوحة مساحتها 20 × 20 كلم. استقبل الزبائن، أوصلهم خلال 60 ثانية، واجمع المال.</p>
+<p><b>المكافأة:</b> سريع 50$ • متوسط 30$ • متأخر 10$</p>
+<p style="font-size:12px">نسخة تجريبية ثلاثية الأبعاد. تحتاج اتصالا بالإنترنت لتحميل محرك الرسوميات.</p>
+<button class="action" id="start">ابدأ العمل</button></div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9ac9e7);scene.fog=new THREE.Fog(0x9ac9e7,450,1700);
+const camera=new THREE.PerspectiveCamera(66,innerWidth/innerHeight,.1,4000);
+const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xe7f5ff,0x63724e,2.1));const sun=new THREE.DirectionalLight(0xfff0cf,2.2);sun.position.set(-300,500,200);scene.add(sun);
+const mat=(c,r=.9)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const road=mat(0x34383d),sidewalk=mat(0xb5b2a8),grass=mat(0x668b58),yellow=mat(0xf4c629,.5),dark=mat(0x171c20),glass=mat(0x34596b,.3),windowM=mat(0x648797,.4);
+const buildingM=[0xc8bba7,0xb5c1c3,0xd6cfc0,0xaaa99f,0xc2b6b0,0xb3c7b6].map(c=>mat(c));
+const world=20000,half=world/2,cell=500;let seed=314159;
+function rand(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}
+function box(parent,w,h,d,m,x,y,z){let o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y+h/2,z);parent.add(o);return o}
+function makeCar(color=0xf2c62c){
+ const g=new THREE.Group(),paint=mat(color,.4);
+ box(g,2.05,.65,4.2,paint,0,.55,0);box(g,1.65,.72,2.0,glass,0,1.15,-.25);
+ box(g,1.8,.18,1.05,paint,0,1.0,1.48);
+ for(const x of [-1,1])for(const z of [-1.35,1.35]){let w=new THREE.Mesh(new THREE.CylinderGeometry(.38,.38,.22,12),dark);w.rotation.z=Math.PI/2;w.position.set(x,.48,z);g.add(w)}
+ for(const x of [-.7,.7])box(g,.38,.14,.08,mat(0xfff1b2),x,.86,2.12);
+ return g;
+}
+const taxi=makeCar();scene.add(taxi);
+const chunks=new Map();
+function hashSeed(x,z){return ((x*73856093)^(z*19349663))>>>0}
+function buildTile(ix,iz){
+ const key=ix+','+iz;if(chunks.has(key))return;
+ const g=new THREE.Group();scene.add(g);const cx=ix*cell+cell/2,cz=iz*cell+cell/2;let old=seed;seed=hashSeed(ix,iz);
+ // park/ground and road grid crossing each tile
+ box(g,cell,.15,cell,grass,cx,-.22,cz);
+ box(g,cell,.12,24,road,cx,-.05,cz);box(g,24,.12,cell,road,cx,-.05,cz);
+ box(g,cell,.14,4,sidewalk,cx,-.01,cz-14);box(g,cell,.14,4,sidewalk,cx,-.01,cz+14);
+ box(g,4,.14,cell,sidewalk,cx-14,-.01,cz);box(g,4,.14,cell,sidewalk,cx+14,-.01,cz);
+ // city blocks, shops and apartments
+ for(let s of [-1,1])for(let t of [-1,1]){
+  let bx=cx+s*(85+rand()*75),bz=cz+t*(85+rand()*75),w=35+rand()*55,d=35+rand()*55,h=12+rand()*95;
+  const b=box(g,w,h,d,buildingM[Math.floor(rand()*buildingM.length)],bx,0,bz);
+  // windows on street-facing sides
+  for(let f=1;f<Math.min(10,Math.floor(h/4));f++)for(let n=-1;n<=1;n++){
+   box(g,3,1.6,.12,windowM,bx+n*w*.25,f*4,bz+d/2+.08);
+   box(g,.12,1.6,3,windowM,bx+w/2+.08,f*4,bz+n*d*.25);
+  }
+  // storefront sign
+  if(h<28)box(g,w*.65,2,.5,mat(0x426a70),bx,3,bz+d/2+.35);
+ }
+ // trees around sidewalks
+ for(let n=0;n<5;n++){let tx=cx+(rand()-.5)*cell*.85,tz=cz+(rand()-.5)*cell*.85;if(Math.abs(tx-cx)>22&&Math.abs(tz-cz)>22){let tr=new THREE.Mesh(new THREE.CylinderGeometry(1.2,1.6,8,6),mat(0x715239));tr.position.set(tx,4,tz);g.add(tr);let crown=new THREE.Mesh(new THREE.SphereGeometry(6,7,6),mat(0x39784b));crown.position.set(tx,10,tz);g.add(crown)}}
+ seed=old;chunks.set(key,g);
+}
+function updateWorld(x,z){let ix=Math.floor(x/cell),iz=Math.floor(z/cell);for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)buildTile(ix+a,iz+b);
+ for(const [k,g] of chunks){let [a,b]=k.split(',').map(Number);if(Math.abs(a-ix)>3||Math.abs(b-iz)>3){scene.remove(g);g.traverse(o=>{if(o.geometry)o.geometry.dispose()});chunks.delete(k)}}}
+const marker=new THREE.Group();scene.add(marker);
+function makeMarker(color){marker.clear();let beam=new THREE.Mesh(new THREE.CylinderGeometry(1.3,1.3,18,12),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.25}));beam.position.y=9;marker.add(beam);let ring=new THREE.Mesh(new THREE.TorusGeometry(5,.8,8,24),new THREE.MeshBasicMaterial({color}));ring.rotation.x=Math.PI/2;ring.position.y=.4;marker.add(ring);let cone=new THREE.Mesh(new THREE.ConeGeometry(3,6,12),new THREE.MeshBasicMaterial({color}));cone.position.y=21;marker.add(cone)}
+const people=[];
+function person(x,z){let g=new THREE.Group();g.position.set(x,0,z);let shirt=mat([0x315b9a,0x9b493b,0x47734f,0x78558d][Math.floor(rand()*4)]);box(g,.65,.9,.4,shirt,0,.8,0);let head=new THREE.Mesh(new THREE.SphereGeometry(.25,8,7),mat(0xc99369));head.position.y=1.55;g.add(head);for(let s of [-1,1])box(g,.18,.65,.18,dark,s*.16,.0,0);scene.add(g);people.push(g);return g}
+let npcCars=[];function spawnDecor(){for(let i=0;i<14;i++){let x=(rand()-.5)*700,z=(rand()-.5)*700;person(x,z)}}
+const map=document.getElementById('mapCanvas'),ctx=map.getContext('2d');
+let pos=new THREE.Vector3(0,0,0),heading=0,speed=0,money=0,phase='idle',target={x:0,z:0},tripStart=0,deadline=0,jobCount=0,started=false;
+const keys={left:false,right:false,gas:false,brake:false};
+function bind(id,k){let e=document.getElementById(id);e.addEventListener('pointerdown',ev=>{ev.preventDefault();keys[k]=true});for(let ev of ['pointerup','pointercancel','pointerleave'])e.addEventListener(ev,()=>keys[k]=false)}
+bind('left','left');bind('right','right');bind('gas','gas');bind('brake','brake');
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='a')keys.left=true;if(e.key==='ArrowRight'||e.key==='d')keys.right=true;if(e.key==='ArrowUp'||e.key==='w')keys.gas=true;if(e.key==='ArrowDown'||e.key==='s')keys.brake=true});
+addEventListener('keyup',e=>{if(e.key==='ArrowLeft'||e.key==='a')keys.left=false;if(e.key==='ArrowRight'||e.key==='d')keys.right=false;if(e.key==='ArrowUp'||e.key==='w')keys.gas=false;if(e.key==='ArrowDown'||e.key==='s')keys.brake=false});
+function randomPoint(min=450,max=1800){let a=rand()*Math.PI*2,d=min+rand()*(max-min);return {x:THREE.MathUtils.clamp(pos.x+Math.cos(a)*d,-half+100,half-100),z:THREE.MathUtils.clamp(pos.z+Math.sin(a)*d,-half+100,half-100)}}
+function setTarget(kind){target=randomPoint(450,1600);marker.position.set(target.x,0,target.z);makeMarker(kind==='pickup'?0x38e7ff:0xffd23f);phase=kind;document.getElementById('task').innerHTML=kind==='pickup'?'📩 رسالة جديدة: زبون ينتظر!<br>اتجه إلى علامة الاستلام':'🚕 أوصل الزبون إلى وجهته!<br><span id="countdown">60</span> ثانية متبقية';}
+function toast(title,sub){let t=document.getElementById('toast');t.innerHTML='<b>'+title+'</b><br>'+sub;t.style.display='block';setTimeout(()=>t.style.display='none',2200)}
+function start(){started=true;document.getElementById('overlay').style.display='none';updateWorld(0,0);spawnDecor();setTarget('pickup')}
+document.getElementById('start').onclick=start;
+const clock=new THREE.Clock();
+function updateMap(){ctx.clearRect(0,0,220,220);ctx.fillStyle='#182a32';ctx.fillRect(0,0,220,220);ctx.strokeStyle='#77858a';ctx.lineWidth=5;for(let i=0;i<=220;i+=35){ctx.beginPath();ctx.moveTo(i,0);ctx.lineTo(i,220);ctx.stroke();ctx.beginPath();ctx.moveTo(0,i);ctx.lineTo(220,i);ctx.stroke()}let dx=(target.x-pos.x)/2200*100, dz=(target.z-pos.z)/2200*100;ctx.fillStyle=phase==='pickup'?'#38e7ff':'#ffd23f';ctx.beginPath();ctx.arc(110+dx,110+dz,8,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(110,96);ctx.lineTo(102,117);ctx.lineTo(110,113);ctx.lineTo(118,117);ctx.closePath();ctx.fill()}
+function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.04);
+ if(started){
+  if(keys.gas)speed=Math.min(32,speed+13*dt);else speed=Math.max(0,speed-2.2*dt);if(keys.brake)speed=Math.max(0,speed-22*dt);
+  let steer=(keys.left?1:0)-(keys.right?1:0);if(speed>0.5)heading+=steer*dt*(.75+speed/28)*Math.min(speed/8,1);
+  pos.x+=Math.sin(heading)*speed*dt;pos.z-=Math.cos(heading)*speed*dt;
+  pos.x=THREE.MathUtils.clamp(pos.x,-half+30,half-30);pos.z=THREE.MathUtils.clamp(pos.z,-half+30,half-30);
+  taxi.position.set(pos.x,0,pos.z);taxi.rotation.y=heading;
+  updateWorld(pos.x,pos.z);
+  const dx=target.x-pos.x,dz=target.z-pos.z,dist=Math.hypot(dx,dz);
+  marker.visible=phase==='pickup'||phase==='dropoff';marker.position.y=.4+Math.sin(clock.elapsedTime*3)*.4;
+  if((phase==='pickup'||phase==='dropoff')&&dist<18){
+   if(phase==='pickup'){toast('ركب الزبون','اتجه إلى وجهته قبل انتهاء الدقيقة');setTarget('dropoff');tripStart=performance.now();deadline=tripStart+60000;}
+   else{let elapsed=(performance.now()-tripStart)/1000;let reward=elapsed<=30?50:elapsed<=45?30:10;money+=reward;jobCount++;document.getElementById('money').textContent=money+' $';toast('+'+reward+' $','تم توصيل الزبون بنجاح');setTimeout(()=>{setTarget('pickup');document.getElementById('task').innerHTML='📩 رسالة جديدة: زبون جديد ينتظرك!';},1800);phase='waiting';}
+  }
+  if(phase==='dropoff'){let left=Math.max(0,Math.ceil((deadline-performance.now())/1000));let cd=document.getElementById('countdown');if(cd)cd.textContent=left;if(left<=0){money+=10;document.getElementById('money').textContent=money+' $';toast('10 $','انتهى الوقت؛ حصلت على الحد الأدنى');setTimeout(()=>setTarget('pickup'),1800);phase='waiting';}}
+  document.getElementById('speed').textContent=Math.round(speed*3.6);updateMap();
+ }
+ // camera follows behind taxi
+ let camX=pos.x-Math.sin(heading)*13,camZ=pos.z+Math.cos(heading)*13;
+ camera.position.lerp(new THREE.Vector3(camX,8.5,camZ),.12);camera.lookAt(pos.x,1.2,pos.z- Math.cos(heading)*10);
+ renderer.render(scene,camera);
+}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script></body></html>
